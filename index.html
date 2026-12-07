@@ -585,6 +585,39 @@ try{var saved=localStorage.getItem('cnAutoClean2026');if(saved)document.getEleme
   </div>
 </section>
 
+
+<style id="st-style-clearnotes">
+/* I1 Start-Today (additive, st- namespace): spacing scale 4/8/12/16/24/32 */
+.st-wrap{max-width:680px;margin:0 auto;background:var(--paper);border:1px solid var(--line);border-radius:28px;box-shadow:var(--shadow-lg);padding:24px 26px;text-align:left}
+.st-group{font-size:1.05rem;font-weight:900;color:var(--navy);margin:16px 0 4px}
+.st-group:first-of-type{margin-top:8px}
+.st-list{list-style:none}
+.st-list li{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1.5px dashed var(--line);flex-wrap:wrap}
+.st-task{flex:1;min-width:200px;color:#43506B;font-size:.97rem}
+.st-task b{color:var(--navy)}
+.st-meta{display:block;color:#8A94A9;font-size:.85rem;margin-top:2px}
+.st-startin{display:flex;gap:8px;align-items:center;font-size:.85rem;font-weight:800;color:var(--navy)}
+.st-startin input{font:inherit;font-size:.9rem;min-height:44px;padding:8px 10px;border-radius:12px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink)}
+.st-empty{color:#8A94A9;font-size:.95rem;padding:8px 0}
+.st-later{margin-top:16px;color:#8A94A9;font-size:.9rem}
+</style>
+
+<section class="sec-tight" id="stSection" aria-label="Start today, separate from due today">
+  <div class="wrap">
+    <h2>Start today is not due today</h2>
+    <p class="sub">Your morning digest now keeps two separate lists. <b>Due today</b> is only what must be finished today. <b>Start today</b> is what can be opened today &mdash; its start date has arrived, even when the deadline is days away &mdash; so nothing nags you before it can even begin. A commitment&rsquo;s start date defaults to its due date (or, for a promise you captured, the day you captured it) until you set one below.</p>
+    <div class="st-wrap">
+      <h3 class="st-group">Start today</h3>
+      <ul class="st-list" id="stStartList"></ul>
+      <p class="st-empty" id="stStartEmpty" hidden>Nothing can be started today yet &mdash; everything open starts later.</p>
+      <h3 class="st-group">Due today</h3>
+      <ul class="st-list" id="stDueList"></ul>
+      <p class="st-empty" id="stDueEmpty" hidden>Nothing is due today.</p>
+      <p class="st-later" id="stLaterLine" role="status"></p>
+    </div>
+  </div>
+</section>
+
 <section class="sec-tight">
   <div class="wrap">
     <h2>The Decisions Log — every decision, one place</h2>
@@ -1432,6 +1465,112 @@ if(tidy)tidy.addEventListener('click',function(){
     if(go)setTimeout(function(){unlock.classList.add('ap-show');},600);}
 });
 
+})();
+</script>
+
+
+<script id="st-script-clearnotes">
+/* I1 "Today-Only + a Start Date" for the morning commitments digest (additive only).
+   Start dates live ONLY under the new key clearnotes.starttoday.v1 as
+   {starts:{<task text>: "YYYY-MM-DD"}}. No existing key is renamed or reshaped:
+   commitments are read from the existing ul.commit list, and captured promises
+   are read (not written) from the existing clearnotes.wb.v1 "promises" field.
+   Default start date: the commitment's due date; for a captured promise, today
+   (the day it was captured, or today if it predates start dates). */
+(function(){
+"use strict";
+var KEY='clearnotes.starttoday.v1';
+function load(){ try{ var v=JSON.parse(localStorage.getItem(KEY)||'null'); if(v&&typeof v==='object'&&v.starts) return v; }catch(e){} return {starts:{}}; }
+function save(st){ try{ localStorage.setItem(KEY, JSON.stringify(st)); }catch(e){} }
+function dstr(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+function todayD(){ var n=new Date(); return new Date(n.getFullYear(),n.getMonth(),n.getDate()); }
+function parseD(s){ var p=String(s||'').split('-'); if(p.length!==3) return null; return new Date(+p[0],+p[1]-1,+p[2]); }
+var WD=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
+var MO=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+function dueDate(text, now){
+  if(!text) return null;
+  var t=' '+String(text).toLowerCase().replace(/\s+/g,' ')+' ';
+  if(/ today | tonight /.test(t)) return new Date(now);
+  if(/ tomorrow /.test(t)){ var d=new Date(now); d.setDate(d.getDate()+1); return d; }
+  var m=t.match(/(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{1,2})\b/);
+  if(m){ var dd=new Date(now.getFullYear(), MO.indexOf(m[1].slice(0,3)), parseInt(m[2],10)); if(dd<now) dd.setFullYear(dd.getFullYear()+1); return dd; }
+  for(var i=0;i<7;i++){ if(t.indexOf(' '+WD[i]+' ')!==-1||t.indexOf(' '+WD[i].slice(0,3)+' ')!==-1){ var d2=new Date(now); var add=(i-d2.getDay()+7)%7; d2.setDate(d2.getDate()+add); return d2; } }
+  return null;
+}
+/* Sample seed start dates, relative to each item's own due date, used only
+   until the reader sets a start date (stored under the new key). */
+function seedStart(task, due, now){
+  var t=task.toLowerCase();
+  if(!due) return new Date(now);
+  var d=new Date(due);
+  if(t.indexOf('photo picks')!==-1){ d.setDate(d.getDate()-3); return d; }
+  if(t.indexOf('venue holds')!==-1){ return new Date(now); }
+  if(t.indexOf('budget figures')!==-1){ return new Date(now); }
+  if(t.indexOf('photographer')!==-1){ d.setDate(d.getDate()-2); return d; }
+  return d; /* default: start on the due date */
+}
+function collect(){
+  var now=todayD(); var st=load(); var items=[];
+  var list=document.querySelector('ul.commit');
+  if(list){ Array.prototype.forEach.call(list.querySelectorAll('li'), function(li){
+    if(li.classList.contains('done')) return;
+    var b=li.querySelector('.ctask b')||li.querySelector('b'); if(!b) return;
+    var task=b.textContent.trim(); if(!task) return;
+    var dueEl=li.querySelector('.due'); var dueTxt=dueEl?dueEl.textContent.trim():'';
+    var srcEl=li.querySelector('.csrc'); var src=srcEl?srcEl.textContent.trim():'';
+    if(li.getAttribute('data-cap-promise')==='1'){ return; } /* captured promises handled below, once */
+    var due=dueDate(dueTxt, now);
+    var start=st.starts[task]?parseD(st.starts[task]):seedStart(task, due, now);
+    items.push({task:task, dueTxt:dueTxt, src:src, due:due, start:start});
+  }); }
+  try{ var wb=JSON.parse(localStorage.getItem('clearnotes.wb.v1')||'null');
+    if(wb&&Array.isArray(wb.promises)){ wb.promises.forEach(function(t){
+      var task=String(t).trim(); if(!task) return;
+      var start=st.starts[task]?parseD(st.starts[task]):new Date(now);
+      items.push({task:task, dueTxt:'', src:'From: Captured by you', due:null, start:start});
+    }); }
+  }catch(e){}
+  return items;
+}
+function classify(items){
+  var now=todayD(); var out={start:[], due:[], later:[]};
+  items.forEach(function(it){
+    if(it.due && dstr(it.due)===dstr(now)) out.due.push(it);
+    else if(it.start && it.start<=now) out.start.push(it);
+    else out.later.push(it);
+  });
+  return out;
+}
+function fmtD(d){ return d?WD[d.getDay()].slice(0,3)+' '+MO[d.getMonth()]+' '+d.getDate():''; }
+function render(){
+  var groups=classify(collect());
+  function fill(id, arr){
+    var ul=document.getElementById(id); ul.innerHTML='';
+    arr.forEach(function(it){
+      var li=document.createElement('li');
+      var main=document.createElement('span'); main.className='st-task';
+      var b=document.createElement('b'); b.textContent=it.task; main.appendChild(b);
+      if(it.dueTxt){ main.appendChild(document.createTextNode(' ')); var ds=document.createElement('span'); ds.className='due'; ds.textContent=it.dueTxt; main.appendChild(ds); }
+      var meta=document.createElement('span'); meta.className='st-meta';
+      meta.textContent=(it.src?it.src+' · ':'')+'Starts '+fmtD(it.start)+(it.due?' · Due '+fmtD(it.due):' · No due date');
+      main.appendChild(meta); li.appendChild(main);
+      var lab=document.createElement('label'); lab.className='st-startin'; lab.textContent='Start ';
+      var inp=document.createElement('input'); inp.type='date'; inp.value=dstr(it.start); inp.setAttribute('aria-label','Start date for '+it.task);
+      inp.addEventListener('change', function(){ if(!inp.value) return; var st=load(); st.starts[it.task]=inp.value; save(st); render(); });
+      lab.appendChild(inp); li.appendChild(lab);
+      ul.appendChild(li);
+    });
+    return arr.length;
+  }
+  document.getElementById('stStartEmpty').hidden = fill('stStartList', groups.start)!==0;
+  document.getElementById('stDueEmpty').hidden = fill('stDueList', groups.due)!==0;
+  document.getElementById('stLaterLine').textContent = groups.later.length ?
+    groups.later.length+' open commitment'+(groups.later.length===1?'':'s')+' start later \u2014 not shown above, so '+(groups.later.length===1?'it does':'they do')+' not nag early.' : '';
+  return groups;
+}
+render();
+window.__starttoday={ collect:collect, classify:function(){ return classify(collect()); }, render:render,
+  key:KEY, stored:function(){ return load(); } };
 })();
 </script>
 
