@@ -1829,5 +1829,98 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
 })();
 </script>
 
+<!-- DEC12-CN-MEND-BLOOM: ClearNotes #11 Mend-the-Promise Unravel (additive only) -->
+<style id="dec12-style-clearnotes">
+.dec12cn-bloom{display:inline-block;margin-left:8px;font-size:1.05rem;line-height:1;vertical-align:-.1em;animation:dec12cnBloomIn .7s cubic-bezier(.34,1.56,.64,1)}
+.dec12cn-knot{display:inline-block;margin-left:8px;width:20px;height:20px;vertical-align:-.25em;pointer-events:none}
+.dec12cn-knot path{stroke:#9a7414;stroke-width:2.4;fill:none;stroke-linecap:round;transition:all .9s cubic-bezier(.34,1.56,.64,1)}
+.dec12cn-knot.unravelled{opacity:0;transform:scale(.4) rotate(40deg);transition:all .9s ease}
+@keyframes dec12cnBloomIn{from{opacity:0;transform:scale(.2) rotate(-30deg)}to{opacity:1;transform:scale(1) rotate(0)}}
+@media (prefers-reduced-motion: reduce){.dec12cn-bloom{animation:none}.dec12cn-knot,.dec12cn-knot path{transition:none}}
+</style>
+<script id="dec12-script-clearnotes">
+(function(){
+"use strict";
+/* DEC12-CN-MEND-BLOOM — Mend-the-Promise Unravel.
+   Purely presentational: hooks the app's EXISTING promise-kept action (the
+   .bv-kept-btn "Mark kept — pull thread" button / li.done transition created by
+   the existing bv module) and, at that moment, plays a small knot-unravel
+   animation on the item's thread and leaves a tiny bloom beside it in the
+   commitments digest (ul.commit). Bloom state persists ONLY under the new key
+   below, keyed by the item's existing data-bv-id (falling back to its index +
+   text). Commitment data, counts and logic are untouched. */
+if(window.__dec12clearnotes)return; window.__dec12clearnotes=1;
+var KEY="clearnotes.dec12.bloom.v1";
+function load(){try{var v=JSON.parse(localStorage.getItem(KEY)||"null");if(v&&Array.isArray(v.blooms))return v;}catch(e){}return{blooms:[]};}
+function save(s){try{localStorage.setItem(KEY,JSON.stringify(s));}catch(e){}}
+function keyOf(li){
+  var id=li.getAttribute("data-bv-id");
+  if(id)return id;
+  var list=li.parentNode, idx=list?Array.prototype.indexOf.call(list.children,li):0;
+  var t=(li.textContent||"").trim().replace(/\s+/g," ").slice(0,60);
+  return "i"+idx+":"+t;
+}
+function hasBloom(li){return !!li.querySelector(".dec12cn-bloom");}
+function addBloom(li,animate){
+  if(hasBloom(li))return;
+  var task=li.querySelector(".ctask")||li;
+  if(animate&&!matchMedia("(prefers-reduced-motion: reduce)").matches){
+    var knot=document.createElementNS("http://www.w3.org/2000/svg","svg");
+    knot.setAttribute("class","dec12cn-knot"); knot.setAttribute("viewBox","0 0 24 24"); knot.setAttribute("aria-hidden","true");
+    knot.innerHTML='<path d="M12 4c4 0 7 3 7 8s-3 8-7 8-7-3-7-8 3-8 7-8Zm0 4c-2.4 0-4 1.8-4 4s1.6 4 4 4 4-1.8 4-4-1.6-4-4-4Z"/>';
+    task.appendChild(knot);
+    setTimeout(function(){knot.classList.add("unravelled");},60);
+    setTimeout(function(){if(knot.parentNode)knot.parentNode.removeChild(knot);},1100);
+  }
+  var bloom=document.createElement("span");
+  bloom.className="dec12cn-bloom"; bloom.setAttribute("data-dec12-bloom","1");
+  bloom.setAttribute("title","Promise kept \u2014 mended");
+  bloom.setAttribute("aria-label","Bloom: this promise was kept and mended");
+  bloom.textContent="\uD83C\uDF38";
+  task.appendChild(bloom);
+}
+function markKept(li,animate){
+  if(!li)return false;
+  var s=load(), k=keyOf(li);
+  if(s.blooms.indexOf(k)<0){s.blooms.push(k);save(s);}
+  addBloom(li,animate);
+  li.setAttribute("data-dec12-mended","1");
+  return true;
+}
+function blooms(){return load().blooms.slice();}
+function init(){
+  var list=document.querySelector("ul.commit"); if(!list)return;
+  /* Restore: every already-kept promise in the digest keeps its bloom. */
+  var s=load(), changed=false;
+  Array.prototype.slice.call(list.querySelectorAll("li")).forEach(function(li){
+    var k=keyOf(li);
+    if(li.classList.contains("done")&&s.blooms.indexOf(k)<0){s.blooms.push(k);changed=true;}
+    if(s.blooms.indexOf(k)>-1&&(li.classList.contains("done")||li.getAttribute("data-dec12-mended")==="1"))addBloom(li,false);
+    if(s.blooms.indexOf(k)>-1&&li.classList.contains("done"))addBloom(li,false);
+  });
+  if(changed)save(s);
+  /* Hook 1: the existing "Mark kept — pull thread" button. Capture-phase
+     listener runs first, then defers so the existing handler marks it kept. */
+  list.addEventListener("click",function(e){
+    var btn=e.target&&e.target.closest?e.target.closest(".bv-kept-btn"):null;
+    if(!btn)return;
+    var li=btn.closest?btn.closest("li"):null; if(!li)return;
+    setTimeout(function(){markKept(li,true);},0);
+  },true);
+  /* Hook 2: any other existing path that marks a promise kept (li gains .done). */
+  if(window.MutationObserver){
+    new MutationObserver(function(muts){
+      muts.forEach(function(mu){
+        var li=mu.target;
+        if(li&&li.tagName==="LI"&&li.classList.contains("done")&&!hasBloom(li))markKept(li,true);
+      });
+    }).observe(list,{subtree:true,attributes:true,attributeFilter:["class"]});
+  }
+  window.__dec12cnBloom={key:KEY,blooms:blooms,markKept:markKept,hasBloom:hasBloom};
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
+})();
+</script>
+
 </body>
 </html>
